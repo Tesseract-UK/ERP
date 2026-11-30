@@ -77,3 +77,8 @@ before any push). Browser automation unavailable, so UI was build-checked but no
   round trips to Supabase are not); "count() carries eager joins" (it doesn't); capping pending approvals
   (would hide work). 45 tests pass (16 new in tests/test_performance.py). Chrome extension unavailable, so
   frontend verified by running the real api.js under Vite SSR against a local backend on a DB copy.
+- 2026-11-30: Pushed bec3a30. Render DOES auto-deploy on push to main (new build live within a few
+  minutes; detected by /auth/me 401 no longer sending WWW-Authenticate). Gzip is NOT a usable deploy
+  marker — Cloudflare in front of Render compresses on its own. Frontend not deployed: local Vercel CLI
+  is logged into vaishnavitesseractuk-milk (unrelated account); needs `vercel login` to the account with
+  team tesseract5, then `vercel link --project frontend --scope tesseract5 && vercel --prod`.

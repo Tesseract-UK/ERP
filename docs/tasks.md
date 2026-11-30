@@ -12,7 +12,8 @@
 - [ ] After deploy: HR must enter leave/WFH allocations for every existing employee (balances are 0 until set).
 - [ ] Delete stray `client_secret_*.json` from the repo root (gitignored).
 
-- [ ] Commit + deploy the 2026-11-30 performance pass (see context.md).
+- [x] Backend of the 2026-11-30 performance pass deployed (Render auto-deploys on push).
+- [ ] Frontend of the performance pass: deploy to Vercel (needs login to the tesseract5 account).
 - [ ] Owner decision: stop Render free-tier sleep (paid instance, or uptime ping on /health every 10 min) — biggest remaining "slow first load".
 - [ ] Owner decision: serve API at api.tesseractuk.in (same site as frontend) to avoid third-party-cookie
       blocking in Safari. Needs DNS + Render custom domain + relaxing the COOKIE_SAMESITE=none check in config.py.
