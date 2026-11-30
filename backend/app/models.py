@@ -7,7 +7,7 @@ rather than stored, which avoids balance-sync bugs.
 from datetime import datetime, date
 
 from sqlalchemy import (
-    Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint,
+    Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -172,11 +172,14 @@ class Attendance(Base):
 
     user = relationship("User", foreign_keys=[user_id], lazy="joined")
     status_override_by = relationship("User", foreign_keys=[status_override_by_id], lazy="joined")
+    # selectin: a list of N attendance rows loads all their breaks in one
+    # extra query instead of N (every serializer reads `breaks`).
     breaks = relationship(
         "AttendanceBreak",
         back_populates="attendance",
         cascade="all, delete-orphan",
         order_by="AttendanceBreak.start_time",
+        lazy="selectin",
     )
 
 
@@ -387,6 +390,9 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     actor = relationship("User", foreign_keys=[actor_id], lazy="joined")
+
+    # Every open tab polls "my latest 50" each minute; serve it from the index.
+    __table_args__ = (Index("ix_notifications_user_created", "user_id", "created_at"),)
 
 
 class EmployeeRequest(Base):

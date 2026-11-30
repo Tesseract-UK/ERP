@@ -22,18 +22,12 @@ export function AuthProvider({ children }) {
     setProfileLoading(true)
 
     try {
-      const currentUser = await api.get('/auth/me')
+      const currentUser = await api.session()
 
       setUser(currentUser)
       setAuthError('')
 
       return currentUser
-    } catch {
-      // A logged-out visitor may receive 401 from /auth/me.
-      setUser(null)
-      setAuthError('')
-
-      return null
     } finally {
       setProfileLoading(false)
     }

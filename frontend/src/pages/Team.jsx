@@ -1,6 +1,6 @@
 // Team attendance with filters and pagination (manager/HR/admin).
 import { useEffect, useState } from 'react'
-import { api } from '../api'
+import { api, getOrgData } from '../api'
 import {
   EmptyState, Field, Modal, Pagination, Spinner, StatusBadge, fmtDate, fmtDateTime, fmtHours,
   fmtTime, titleCase, useToast,
@@ -111,7 +111,7 @@ export default function Team() {
 
   useEffect(() => {
     api.get('/team/members').then(setMembers).catch(() => {})
-    api.get('/admin/org-data').then(setOrgData).catch(() => {})
+    getOrgData().then(setOrgData).catch(() => {})
   }, [])
 
   useEffect(() => {

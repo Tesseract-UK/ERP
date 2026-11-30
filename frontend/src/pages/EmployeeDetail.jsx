@@ -4,7 +4,7 @@
 // the employee's own manager decides from Approvals.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api } from '../api'
+import { api, getOrgData } from '../api'
 import { useAuth } from '../AuthContext'
 import MonthCalendar, { MonthNav } from '../components/MonthCalendar'
 import {
@@ -225,7 +225,7 @@ export default function EmployeeDetail() {
   }, [id])
   useEffect(loadReports, [loadReports])
 
-  useEffect(() => { api.get('/admin/org-data').then(setOrgData).catch(() => {}) }, [])
+  useEffect(() => { getOrgData().then(setOrgData).catch(() => {}) }, [])
 
   useEffect(() => {
     setCalData(null)

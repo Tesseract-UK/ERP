@@ -13,8 +13,8 @@ import json
 from datetime import datetime
 
 from fastapi import HTTPException
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from .mailer import app_link  # re-exported for routers
 from .models import (
@@ -188,48 +188,61 @@ def conversation_out(db: Session, user: User, kind: str, req) -> dict:
 
 
 def conversation_summaries(db: Session, user: User, *, include_all: bool = False) -> list[dict]:
-    """Conversations this user belongs to (or every one, for an Admin)."""
+    """Conversations this user belongs to (or every one, for an Admin).
+
+    Per request kind: one query for the requests and one windowed query that
+    returns only each thread's newest comment plus its message count — never
+    every comment of every thread.
+    """
     tagged: dict[str, set[int]] = {kind: set() for kind in CONVERSATION_KINDS}
     for kind, request_id in db.query(RequestParticipant.kind, RequestParticipant.request_id).filter(
         RequestParticipant.user_id == user.id
     ).all():
         tagged.setdefault(kind, set()).add(request_id)
 
-    items = []
+    reports = select(User.id).where(User.manager_id == user.id)
+    fetched: list[tuple[str, object]] = []
+    stats: dict[tuple[str, int], tuple[int, RequestComment]] = {}  # (kind, id) -> (count, newest)
     for kind, (model, _serialize) in KIND_MODELS.items():
         query = db.query(model)
         if not include_all:
-            report_ids = [row[0] for row in db.query(User.id).filter(User.manager_id == user.id).all()]
-            conditions = [model.user_id == user.id]
-            if report_ids:
-                conditions.append(model.user_id.in_(report_ids))
+            conditions = [model.user_id == user.id, model.user_id.in_(reports)]
             if tagged[kind]:
                 conditions.append(model.id.in_(tagged[kind]))
             query = query.filter(or_(*conditions))
         rows = query.order_by(model.created_at.desc()).limit(300).all()
         if not rows:
             continue
-        ids = [r.id for r in rows]
-        last_by_request: dict[int, RequestComment] = {}
-        counts: dict[int, int] = {}
-        for comment in db.query(RequestComment).filter(
-            RequestComment.kind == kind, RequestComment.request_id.in_(ids)
-        ).order_by(RequestComment.created_at.asc()).all():
-            last_by_request[comment.request_id] = comment
-            counts[comment.request_id] = counts.get(comment.request_id, 0) + 1
-        for r in rows:
-            last = last_by_request.get(r.id)
-            last_at = last.created_at if last else r.created_at
-            items.append({
-                "kind": kind, "id": r.id, "heading": heading(kind, r),
-                "status": r.status, "requester": user_brief(r.user),
-                "message_count": counts.get(r.id, 0),
-                "last_message": (f"{last.user.full_name}: {last.body[:160]}" if last
-                                 else f"{r.user.full_name}: {r.reason[:160]}"),
-                "last_activity": last_at.isoformat(),
-                "tagged": r.id in tagged[kind],
-                "_sort": last_at,
-            })
+        fetched.extend((kind, r) for r in rows)
+        # "Newest" = latest created_at, ties broken by id (insertion order).
+        ranked = select(
+            RequestComment,
+            func.count().over(partition_by=RequestComment.request_id).label("n"),
+            func.row_number().over(
+                partition_by=RequestComment.request_id,
+                order_by=(RequestComment.created_at.desc(), RequestComment.id.desc()),
+            ).label("rank"),
+        ).where(
+            RequestComment.kind == kind, RequestComment.request_id.in_([r.id for r in rows])
+        ).subquery()
+        newest = aliased(RequestComment, ranked)
+        for comment, n in db.query(newest, ranked.c.n).filter(ranked.c.rank == 1).all():
+            stats[(kind, comment.request_id)] = (n, comment)
+
+    items = []
+    for kind, r in fetched:
+        count, last = stats.get((kind, r.id), (0, None))
+        last_at = last.created_at if last else r.created_at
+        items.append({
+            "kind": kind, "id": r.id, "heading": heading(kind, r),
+            "status": r.status, "requester": user_brief(r.user),
+            "message_count": count,
+            "last_message": (f"{last.user.full_name}: {last.body[:160]}" if last
+                             else f"{r.user.full_name}: {r.reason[:160]}"),
+            "last_activity": last_at.isoformat(),
+            "tagged": r.id in tagged[kind],
+            "_sort": last_at,
+        })
     items.sort(key=lambda item: item["_sort"] or datetime.min, reverse=True)
     for item in items:
         item.pop("_sort")

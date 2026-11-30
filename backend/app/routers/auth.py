@@ -15,13 +15,13 @@ from ..config import (
     FRONTEND_URL,
 )
 from ..database import get_db
-from ..deps import client_info, get_current_user
+from ..deps import client_info, get_current_user, get_optional_user
 from ..google_auth import (
     build_google_authorization_url,
     exchange_code_for_tokens,
     verify_google_id_token,
 )
-from ..models import User
+from ..models import AuthSession, User
 from ..schemas import (
     ChangePasswordRequest,
     LoginRequest,
@@ -444,9 +444,53 @@ def refresh_session(
 
 
 @router.get("/me")
-def me(user: User = Depends(get_current_user)):
-    """Return the currently authenticated HRMS user."""
-    return user_full(user)
+def me(
+    request: Request,
+    user: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    """Return the current user, renewing an expired access cookie in place.
+
+    The access cookie lives 15 minutes, so most app opens arrive without one.
+    Instead of answering 401 and making the browser call /auth/refresh and
+    then /auth/me again (three round trips, two of them errors), rotate the
+    refresh cookie here — it is scoped to /auth, so it arrives with this
+    request — and answer 200 in one round trip. Bearer clients never rotate.
+    """
+    if user is not None:
+        response = JSONResponse(content=user_full(user))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    raw_refresh = request.cookies.get(REFRESH_COOKIE)
+    if raw_refresh is None or request.headers.get("authorization"):
+        raise HTTPException(status_code=401, detail="Not authenticated or session expired")
+
+    access_token, refresh_token, error = rotate_refresh_token(db, raw_refresh)
+    renewed = None
+    if not error:
+        session_id = session_id_from_token(access_token)
+        session = db.get(AuthSession, session_id) if session_id else None
+        renewed = db.get(User, session.user_id) if session else None
+
+    if renewed is None:
+        if error in {"refresh_token_reused", "account_unavailable"}:
+            db.commit()  # persist replay-triggered revocation
+        else:
+            db.rollback()
+        response = JSONResponse(
+            status_code=401,
+            content={"detail": "Session expired. Continue with Google to sign in again."},
+            headers={"Cache-Control": "no-store"},
+        )
+        _clear_auth_cookies(response)
+        return response
+
+    db.commit()
+    response = JSONResponse(content=user_full(renewed))
+    _set_session_cookies(response, access_token, refresh_token)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.post("/change-password")

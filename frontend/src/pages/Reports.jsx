@@ -1,6 +1,6 @@
 // HR reports with CSV export.
 import { useEffect, useState } from 'react'
-import { api, downloadCsv, localNowIso } from '../api'
+import { api, downloadCsv, localNowIso, getOrgData } from '../api'
 import { EmptyState, Spinner, fmtDate, useToast } from '../components/ui'
 import { BarChart3, Download } from '../components/icons'
 
@@ -35,7 +35,7 @@ export default function Reports() {
   }
 
   useEffect(() => {
-    api.get('/admin/org-data').then((d) => setDepartments(d.departments)).catch(() => {})
+    getOrgData().then((d) => setDepartments(d.departments)).catch(() => {})
   }, [])
 
   useEffect(() => {

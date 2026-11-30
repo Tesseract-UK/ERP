@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, lazyload
 
 from ..database import get_db
 from ..deps import client_info, require_admin, require_hr
@@ -647,8 +647,12 @@ def attendance_report(year: int = Query(..., ge=1900, le=2100),
         emp_q = emp_q.filter(User.department_id == department_id)
     employees = emp_q.all()
 
-    atts = db.query(Attendance).filter(Attendance.date >= first,
-                                       Attendance.date <= last).all()
+    # Only the listed employees' rows — not the whole company's month when a
+    # department filter is set (the rows of anyone else were discarded anyway).
+    atts = db.query(Attendance).filter(
+        Attendance.date >= first, Attendance.date <= last,
+        Attendance.user_id.in_(emp_q.with_entities(User.id)),
+    ).options(lazyload("*")).all()  # only plain columns are read below
     by_user: dict[int, list[Attendance]] = {}
     for a in atts:
         by_user.setdefault(a.user_id, []).append(a)

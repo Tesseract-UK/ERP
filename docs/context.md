@@ -60,3 +60,20 @@ before any push). Browser automation unavailable, so UI was build-checked but no
   Data API disabled. Session-pooler URL (password percent-encoded) saved in `.env.production`. Initialised from
   the Mac: 26 tables, 5 shifts, 8 policies, admin unnayan.m@ created; admin login 200, bad password 401.
   INITIAL_ADMIN_* now commented out in `.env.production`. render.yaml region = singapore.
+- 2026-11-30: Performance pass (uncommitted). Measured first, fixed one at a time, each verified.
+  Auth: /auth/me now renews from the refresh cookie itself (page open after idle = 1 call, was 4 with
+  2-3 x 401); frontend drops the /auth/me pre-check before /auth/refresh; session load runs under the
+  cross-tab Web Lock (two tabs rotating the same refresh token would trip replay revocation). Auth check
+  is one query (was session + user). Dashboard 18/22/24 -> 12/12/14 queries (UNION ALL counts, snapshot
+  as one query, birthday scan reads 2 columns; also fixes a Feb-29 crash in leap years). Attendance
+  breaks selectin (team attendance was N+1). Conversation list uses a window query for newest comment
+  (was loading every comment); output proven identical to old code for 6 roles. Attendance report
+  department filter in SQL. team-history reports via subquery. Index notifications(user_id, created_at).
+  GZip >1 KB. Participant backfill runs once (marker in company_settings). Frontend: employee search
+  debounced + stale-response guard, shared org-data cache cleared on any write, notifications poll paused
+  in hidden tabs, dashboard live-hours tick 1 s -> 15 s, lazy-loaded pages (main JS 97 -> 76 KB gz) with
+  one-shot reload on missing chunk after redeploy.
+  Rejected after measuring: making User relationships lazy (would add round trips; joins are cheap,
+  round trips to Supabase are not); "count() carries eager joins" (it doesn't); capping pending approvals
+  (would hide work). 45 tests pass (16 new in tests/test_performance.py). Chrome extension unavailable, so
+  frontend verified by running the real api.js under Vite SSR against a local backend on a DB copy.

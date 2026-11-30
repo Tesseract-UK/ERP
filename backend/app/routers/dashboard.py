@@ -3,7 +3,7 @@ keeping the number of API calls minimal."""
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func
+from sqlalchemy import func, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -20,45 +20,60 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
 def _pending_counts(db: Session, user: User) -> dict:
-    """The user's own open requests, plus what is waiting on their decision."""
-    counts = {}
-    awaiting_review = 0
+    """The user's own open requests, plus what is waiting on their decision.
+
+    One UNION ALL round trip instead of seven separate COUNT queries.
+    """
+    reports = select(User.id).where(User.manager_id == user.id)
+    parts = []
     for key, model in [("leave", LeaveRequest), ("wfh", WFHRequest),
                        ("regularization", RegularizationRequest)]:
-        counts[key] = db.query(func.count(model.id)).filter(
-            model.status == "pending", model.user_id == user.id).scalar() or 0
-        review = db.query(func.count(model.id)).join(User, model.user_id == User.id).filter(
-            model.status == "pending", model.user_id != user.id)
+        parts.append(select(literal(key).label("k"), func.count(model.id).label("n"))
+                     .where(model.status == "pending", model.user_id == user.id))
+        review = select(literal(f"review_{key}").label("k"), func.count(model.id).label("n")) \
+            .where(model.status == "pending", model.user_id != user.id)
         if user.role != "admin":
-            review = review.filter(User.manager_id == user.id)
-        awaiting_review += review.scalar() or 0
-    counts["total"] = sum(counts.values())
-    counts["awaiting_my_review"] = awaiting_review
-    counts["employee_request"] = db.query(func.count(EmployeeRequest.id)).filter(
-        EmployeeRequest.requester_id == user.id,
-        EmployeeRequest.status.in_(["open", "in_progress"]),
-    ).scalar() or 0
-    counts["total"] += counts["employee_request"]
+            review = review.where(model.user_id.in_(reports))
+        parts.append(review)
+    parts.append(select(literal("employee_request").label("k"),
+                        func.count(EmployeeRequest.id).label("n"))
+                 .where(EmployeeRequest.requester_id == user.id,
+                        EmployeeRequest.status.in_(["open", "in_progress"])))
+    found = {k: n or 0 for k, n in db.execute(union_all(*parts)).all()}
+
+    counts = {key: found.get(key, 0) for key in ("leave", "wfh", "regularization")}
+    counts["total"] = sum(counts.values()) + found.get("employee_request", 0)
+    counts["awaiting_my_review"] = sum(
+        found.get(f"review_{key}", 0) for key in ("leave", "wfh", "regularization"))
+    counts["employee_request"] = found.get("employee_request", 0)
     return counts
 
 
-def _team_snapshot(db: Session, member_ids: list[int]) -> dict:
+def _team_snapshot(db: Session, members) -> dict:
+    """Headcount, present, late, on leave and WFH today — one round trip.
+
+    `members` is a SELECT of user ids, used as a subquery, so the ids are
+    never loaded into Python.
+    """
     today = attendance_now().date()
-    atts = db.query(Attendance).filter(Attendance.user_id.in_(member_ids),
-                                       Attendance.date == today).all()
-    on_leave = db.query(func.count(LeaveRequest.id)).filter(
-        LeaveRequest.user_id.in_(member_ids), LeaveRequest.status == "approved",
-        LeaveRequest.start_date <= today, LeaveRequest.end_date >= today).scalar() or 0
-    wfh_today = db.query(func.count(WFHRequest.id)).filter(
-        WFHRequest.user_id.in_(member_ids), WFHRequest.status == "approved",
-        WFHRequest.date == today).scalar() or 0
-    return {
-        "total_members": len(member_ids),
-        "present_today": sum(1 for a in atts if a.check_in),
-        "late_today": sum(1 for a in atts if a.is_late),
-        "on_leave_today": on_leave,
-        "wfh_today": wfh_today,
-    }
+    at_today = (Attendance.user_id.in_(members), Attendance.date == today)
+    parts = [
+        select(literal("total_members").label("k"), func.count(User.id).label("n"))
+        .where(User.id.in_(members)),
+        select(literal("present_today").label("k"), func.count(Attendance.id).label("n"))
+        .where(*at_today, Attendance.check_in.isnot(None)),
+        select(literal("late_today").label("k"), func.count(Attendance.id).label("n"))
+        .where(*at_today, Attendance.is_late.is_(True)),
+        select(literal("on_leave_today").label("k"), func.count(LeaveRequest.id).label("n"))
+        .where(LeaveRequest.user_id.in_(members), LeaveRequest.status == "approved",
+               LeaveRequest.start_date <= today, LeaveRequest.end_date >= today),
+        select(literal("wfh_today").label("k"), func.count(WFHRequest.id).label("n"))
+        .where(WFHRequest.user_id.in_(members), WFHRequest.status == "approved",
+               WFHRequest.date == today),
+    ]
+    found = {k: n or 0 for k, n in db.execute(union_all(*parts)).all()}
+    return {key: found.get(key, 0) for key in
+            ("total_members", "present_today", "late_today", "on_leave_today", "wfh_today")}
 
 
 @router.get("")
@@ -73,16 +88,20 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
 
     # Colleagues with birthdays in the next 14 days (month/day comparison).
     upcoming_bdays = []
-    for u in db.query(User).filter(User.is_active.is_(True),
-                                   User.date_of_birth.isnot(None)).all():
+    # Two columns only — not whole User rows with their eager joins.
+    for full_name, born in db.query(User.full_name, User.date_of_birth).filter(
+            User.is_active.is_(True), User.date_of_birth.isnot(None)).all():
         try:
-            bday = u.date_of_birth.replace(year=today.year)
+            bday = born.replace(year=today.year)
         except ValueError:  # Feb 29
-            bday = u.date_of_birth.replace(year=today.year, day=28)
+            bday = born.replace(year=today.year, day=28)
         if bday < today:
-            bday = bday.replace(year=today.year + 1)
+            try:
+                bday = born.replace(year=today.year + 1)
+            except ValueError:
+                bday = born.replace(year=today.year + 1, day=28)
         if (bday - today).days <= 14:
-            upcoming_bdays.append({"name": u.full_name, "date": bday.isoformat()})
+            upcoming_bdays.append({"name": full_name, "date": bday.isoformat()})
     upcoming_bdays.sort(key=lambda b: b["date"])
 
     att_today = db.query(Attendance).filter(Attendance.user_id == user.id,
@@ -113,13 +132,12 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
     }
 
     if user.role == "manager":
-        member_ids = [u.id for u in db.query(User).filter(
-            User.manager_id == user.id, User.is_active.is_(True)).all()]
-        payload["team"] = _team_snapshot(db, member_ids)
+        payload["team"] = _team_snapshot(db, select(User.id).where(
+            User.manager_id == user.id, User.is_active.is_(True)))
 
     if user.role in ("hr", "admin"):
-        all_ids = [u.id for u in db.query(User).filter(User.is_active.is_(True)).all()]
-        payload["organization"] = _team_snapshot(db, all_ids)
+        payload["organization"] = _team_snapshot(
+            db, select(User.id).where(User.is_active.is_(True)))
         payload["recent_employees"] = [
             user_brief(u) for u in db.query(User).order_by(User.created_at.desc()).limit(5).all()]
         payload["pending_onboarding"] = [

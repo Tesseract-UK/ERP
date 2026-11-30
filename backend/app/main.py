@@ -2,8 +2,10 @@
 """HRMS API entrypoint."""
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from .config import CORS_ORIGINS
 from .database import Base, engine
@@ -31,6 +33,10 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url=None,
 )
+
+# JSON lists (employees, conversations, reports) compress 5-10x; small
+# responses are left alone because gzip would only add overhead there.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.add_middleware(
     CORSMiddleware,
@@ -205,6 +211,11 @@ def _ensure_new_columns():
                 "entity_id": "INTEGER",
             },
         }
+        conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_notifications_user_created "
+            "ON notifications (user_id, created_at)"
+        ))
+
         for table, additions in additive_columns.items():
             columns = {column["name"] for column in inspect(engine).get_columns(table)}
             for name, ddl in additions.items():
@@ -215,13 +226,23 @@ def _ensure_new_columns():
 _ensure_new_columns()
 
 
+_BACKFILL_MARKER = "backfill.conversation_participants.v1"
+
+
 def _backfill_conversation_participants():
-    """People tagged before conversations existed become thread participants."""
+    """People tagged before conversations existed become thread participants.
+
+    One-time data fix: new requests add participants as they are created, so
+    after the first successful run a marker row skips it. Without the marker
+    every cold start re-read every tagged request in the database.
+    """
     import json
     from sqlalchemy.orm import Session as _Session
-    from .models import (LeaveRequest, RegularizationRequest, RequestParticipant,
-                         WFHRequest)
+    from .models import (CompanySetting, LeaveRequest, RegularizationRequest,
+                         RequestParticipant, WFHRequest)
     with _Session(engine) as db:
+        if db.query(CompanySetting.id).filter(CompanySetting.key == _BACKFILL_MARKER).first():
+            return
         existing = {(p.kind, p.request_id, p.user_id) for p in db.query(RequestParticipant).all()}
         for kind, model in (("leave", LeaveRequest), ("wfh", WFHRequest),
                             ("regularization", RegularizationRequest)):
@@ -235,7 +256,12 @@ def _backfill_conversation_participants():
                         db.add(RequestParticipant(kind=kind, request_id=req.id,
                                                   user_id=user_id, added_by_id=req.user_id))
                         existing.add((kind, req.id, user_id))
-        db.commit()
+        db.add(CompanySetting(key=_BACKFILL_MARKER, value="done"))
+        try:
+            db.commit()
+        except IntegrityError:
+            # Another worker finished it first; its marker and rows stand.
+            db.rollback()
 
 
 _backfill_conversation_participants()
@@ -247,8 +273,9 @@ def _ensure_standard_shifts():
     from .models import Shift
     from .shifts import STANDARD_SHIFTS
     with _Session(engine) as db:
-        have = {(s.start_time, s.end_time) for s in db.query(Shift).all()}
-        names = {s.name.lower() for s in db.query(Shift).all()}
+        shifts = db.query(Shift).all()
+        have = {(s.start_time, s.end_time) for s in shifts}
+        names = {s.name.lower() for s in shifts}
         for name, start, end in STANDARD_SHIFTS:
             if (start, end) not in have:
                 label = name if name.lower() not in names else f"{name} {start}-{end}"

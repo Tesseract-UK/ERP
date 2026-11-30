@@ -88,3 +88,11 @@ commits efde49b/b5b0695). Revisit the plan if daily volume passes 100.
 Final-final: user rejected any third party and Resend's 100/day. Restored the Gmail API refresh-token
 backend (b5b0695) sending through an existing Workspace account (2,000/day, no new provider, HTTPS so
 Render free tier works). Resend removed. Path past 2,000/day: Workspace SMTP relay on a paid Render plan.
+
+## D-012: Performance — cut round trips, keep eager joins (2026-11-30)
+**Decision:** Optimise for fewer DB round trips (Render <-> Supabase), not narrower SQL. `/auth/me`
+renews the session in-place from the refresh cookie, guarded client-side by the cross-tab lock.
+**Why:** Measured: per-request cost is query count; eager `lazy="joined"` on User keeps serializers at
+one query. **Alternatives considered:** lazy relationships (more round trips), short-lived JWT in JS
+memory (weaker than HttpOnly cookies).
+**Status:** active

@@ -1,6 +1,6 @@
 // Admin: departments, designations, locations, shifts and company settings.
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../api'
+import { api, getOrgData } from '../api'
 import { ConfirmDialog, Field, Spinner, fmtShift, useToast } from '../components/ui'
 
 function ItemList({ title, items, nameKey, extra, onAdd, onToggle, addFields }) {
@@ -66,7 +66,7 @@ export default function Organization() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
-    api.get('/admin/org-data').then(setData).catch((e) => toast(e.message, 'error'))
+    getOrgData().then(setData).catch((e) => toast(e.message, 'error'))
     api.get('/admin/settings').then(setSettings).catch(() => {})
   }, [toast])
   useEffect(load, [load])

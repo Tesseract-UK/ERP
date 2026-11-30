@@ -1,10 +1,10 @@
 // App shell: sidebar navigation, topbar with notifications, role-aware menu.
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../AuthContext'
 import { ConversationList, ConversationModal } from './Conversation'
-import { fmtDateTime, initials, Modal, titleCase, useToast } from './ui'
+import { fmtDateTime, initials, Modal, Spinner, titleCase, useToast } from './ui'
 import {
   LayoutDashboard, Clock, Plane, PenLine, User, CheckSquare, Users,
   CalendarDays, IdCard, ClipboardList, BarChart3, Megaphone, Building2,
@@ -61,10 +61,34 @@ function NotificationCenter() {
   const [conversation, setConversation] = useState(null) // { kind, id, reload }
 
   const load = () => api.get('/notifications').then(setData).catch(() => {})
+  // Poll once a minute, but only while this tab is visible: a hidden tab
+  // polling all day costs the server a request per minute for nothing. On
+  // return to the tab, fetch immediately so the badge is current.
   useEffect(() => {
+    let timer = null
+    const start = () => {
+      if (timer === null) timer = window.setInterval(load, 60000)
+    }
+    const stop = () => {
+      window.clearInterval(timer)
+      timer = null
+    }
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop()
+      } else {
+        load()
+        start()
+      }
+    }
+
     load()
-    const id = setInterval(load, 60000) // light polling; push can come later
-    return () => clearInterval(id)
+    if (!document.hidden) start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [])
 
   const markAll = async () => {
@@ -186,7 +210,8 @@ export default function Layout() {
             <button className="btn ghost sm" onClick={logout}>Sign out</button>
           </div>
         </header>
-        <main className="content"><Outlet /></main>
+        {/* Only the page area waits for a lazily loaded page; the sidebar stays. */}
+        <main className="content"><Suspense fallback={<Spinner />}><Outlet /></Suspense></main>
       </div>
     </div>
   )

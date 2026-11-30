@@ -7,6 +7,7 @@ manager, which reporting-line rules do not allow).
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from ..conversations import (
@@ -44,13 +45,12 @@ def pending(user: User = Depends(require_approver), db: Session = Depends(get_db
 def team_request_history(user: User = Depends(require_approver), db: Session = Depends(get_db)):
     """Requests from direct reports (every request, for an Admin)."""
     items = []
+    # Direct reports as a subquery: no separate round trip, once per kind.
+    reports = select(User.id).where(User.manager_id == user.id)
     for model, serialize in KIND_MODELS.values():
         query = db.query(model)
         if user.role != "admin":
-            employee_ids = [row[0] for row in db.query(User.id).filter(User.manager_id == user.id).all()]
-            if not employee_ids:
-                return []
-            query = query.filter(model.user_id.in_(employee_ids))
+            query = query.filter(model.user_id.in_(reports))
         items.extend(serialize(row, include_user=True)
                      for row in query.order_by(model.created_at.desc()).limit(500).all())
     items.sort(key=lambda item: item["created_at"], reverse=True)

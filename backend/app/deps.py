@@ -41,21 +41,37 @@ def _get_user_from_token(token: str, db: Session) -> User | None:
     if not isinstance(session_id, str):
         return None
 
-    session = db.get(AuthSession, session_id)
-    if (
-        session is None
-        or session.user_id != user_id
-        or session.revoked_at is not None
-        or session.expires_at <= datetime.utcnow()
-    ):
-        return None
+    # One round trip: the user, only if this exact session is live. This runs
+    # on every authenticated request, so it must not be two queries.
+    return (
+        db.query(User)
+        .join(AuthSession, AuthSession.user_id == User.id)
+        .filter(
+            User.id == user_id,
+            User.is_active.is_(True),
+            AuthSession.session_id == session_id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > datetime.utcnow(),
+        )
+        .first()
+    )
 
-    user = db.get(User, user_id)
 
-    if user is None or not user.is_active:
-        return None
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    session_token: str | None = Cookie(
+        default=None,
+        alias="hrms_session",
+    ),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Like get_current_user, but returns None instead of raising 401.
 
-    return user
+    Used by /auth/me so it can fall back to the refresh cookie in the same
+    request instead of making the browser do 401 → refresh → retry.
+    """
+    token = credentials.credentials if credentials is not None else session_token
+    return _get_user_from_token(token, db) if token else None
 
 
 def get_current_user(

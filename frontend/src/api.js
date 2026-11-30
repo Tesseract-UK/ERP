@@ -24,7 +24,11 @@ try {
 let onUnauthorized = () => {}
 let refreshInFlight = null
 
+// 401 from these is final: no refresh-and-retry, no global sign-out.
+// /auth/me renews from the refresh cookie on the server, so its 401 already
+// means "signed out".
 const PUBLIC_AUTH_ENDPOINTS = new Set([
+  '/auth/me',
   '/auth/login',
   '/auth/admin/login',
   '/auth/signup',
@@ -38,17 +42,25 @@ export const setUnauthorizedHandler = (fn) => {
   onUnauthorized = fn
 }
 
+const REFRESH_LOCK = 'tesseract-hrms-refresh'
+
+// Run fn while holding the cross-tab refresh lock (or directly if the browser
+// has no Web Locks API). Anything that may rotate the refresh cookie must use
+// it: two tabs presenting the same refresh token look like a replay and the
+// server revokes the session.
+const withRefreshLock = (fn) => (
+  globalThis.navigator?.locks?.request
+    ? navigator.locks.request(REFRESH_LOCK, fn)
+    : fn()
+)
+
 async function refreshSession() {
   if (refreshInFlight) return refreshInFlight
 
+  // The refresh cookie is shared by every tab. navigator.locks serialises
+  // renewals across tabs, so the tab that waited simply rotates the newest
+  // cookie — no extra /auth/me pre-check (that was a wasted 401 per renewal).
   const refreshOnce = async () => {
-    // Another tab may have refreshed the shared cookies while this tab waited.
-    const currentSession = await fetch(`${BASE}/auth/me`, {
-      credentials: 'include',
-      cache: 'no-store',
-    })
-    if (currentSession.ok) return true
-
     const response = await fetch(`${BASE}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
@@ -57,14 +69,7 @@ async function refreshSession() {
     return response.ok
   }
 
-  const refreshWithLock = async () => {
-    if (globalThis.navigator?.locks?.request) {
-      return navigator.locks.request('tesseract-hrms-refresh', refreshOnce)
-    }
-    return refreshOnce()
-  }
-
-  refreshInFlight = refreshWithLock()
+  refreshInFlight = withRefreshLock(refreshOnce)
     .catch(() => false)
     .finally(() => {
       refreshInFlight = null
@@ -73,10 +78,32 @@ async function refreshSession() {
   return refreshInFlight
 }
 
+// Departments, designations, locations, shifts and managers: read by five
+// pages, changed rarely. Shared for a few minutes and dropped on any write,
+// so an edit made in this tab is always visible on the next read.
+const ORG_DATA_TTL_MS = 5 * 60 * 1000
+let orgDataCache = null
+
+export function getOrgData() {
+  if (orgDataCache && Date.now() - orgDataCache.at < ORG_DATA_TTL_MS) {
+    return orgDataCache.promise
+  }
+  const entry = { at: Date.now(), promise: null }
+  entry.promise = request('/admin/org-data').catch((error) => {
+    if (orgDataCache === entry) orgDataCache = null // never cache a failure
+    throw error
+  })
+  orgDataCache = entry
+  return entry.promise
+}
+
 async function request(path, { method = 'GET', body, formData } = {}, hasRetried = false) {
   if (!BASE) {
     throw new Error('HRMS API URL is not configured for this deployment.')
   }
+
+  const isWrite = method !== 'GET'
+  if (isWrite) orgDataCache = null
 
   const headers = {}
 
@@ -94,6 +121,8 @@ async function request(path, { method = 'GET', body, formData } = {}, hasRetried
         : undefined
     ),
   })
+  // A read that overlapped this write may have cached the old values.
+  if (isWrite) orgDataCache = null
 
   if (response.status === 401) {
     const endpoint = path.split('?')[0]
@@ -158,6 +187,10 @@ async function request(path, { method = 'GET', body, formData } = {}, hasRetried
 
 export const api = {
   get: (path) => request(path),
+
+  // Current user, or null when signed out. One round trip: the server renews
+  // an expired access cookie from the refresh cookie itself.
+  session: () => withRefreshLock(() => request('/auth/me')).catch(() => null),
 
   post: (path, body) =>
     request(path, {

@@ -197,7 +197,9 @@ export default function Dashboard() {
     const hasActiveAttendance = data?.today_attendance?.check_in && !data?.today_attendance?.check_out
     if (!hasActiveAttendance) return undefined
 
-    const timer = setInterval(() => setNowMs(Date.now()), 1000)
+    // Hours are shown to the minute, so re-rendering the whole dashboard every
+    // second was 59 wasted renders a minute. 15 s keeps the figure current.
+    const timer = setInterval(() => setNowMs(Date.now()), 15000)
     return () => clearInterval(timer)
   }, [data?.today_attendance?.check_in, data?.today_attendance?.check_out])
 

@@ -1,7 +1,8 @@
 // HR employee management: list, add/edit, activate/deactivate.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api'
+import { api, getOrgData } from '../api'
+import { useDebouncedValue } from '../hooks'
 import {
   ConfirmDialog, EmptyState, Field, Modal, Pagination, PasswordInput, Spinner, fmtShift, titleCase, useToast,
 } from '../components/ui'
@@ -285,17 +286,26 @@ export default function Employees() {
   const [modal, setModal] = useState(null) // {type, employee}
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { api.get('/admin/org-data').then(setOrgData).catch(() => {}) }, [])
+  useEffect(() => { getOrgData().then(setOrgData).catch(() => {}) }, [])
+
+  // Query only once typing pauses, and drop any response that arrives after
+  // a newer request was sent — otherwise a slow reply for "pr" can overwrite
+  // the results for "priya".
+  const debouncedSearch = useDebouncedValue(search.trim())
+  const latestRequest = useRef(0)
 
   const load = useCallback(() => {
     const params = new URLSearchParams({ page, page_size: 25 })
-    if (search) params.append('search', search)
+    if (debouncedSearch) params.append('search', debouncedSearch)
     if (departmentId) params.append('department_id', departmentId)
     if (managerId) params.append('manager_id', managerId)
     if (role) params.append('role', role)
     if (includeInactive) params.append('include_inactive', 'true')
-    api.get(`/hr/employees?${params}`).then(setData).catch((e) => toast(e.message, 'error'))
-  }, [page, search, departmentId, managerId, role, includeInactive, toast])
+    const requestId = ++latestRequest.current
+    api.get(`/hr/employees?${params}`)
+      .then((result) => { if (requestId === latestRequest.current) setData(result) })
+      .catch((e) => { if (requestId === latestRequest.current) toast(e.message, 'error') })
+  }, [page, debouncedSearch, departmentId, managerId, role, includeInactive, toast])
   useEffect(load, [load])
 
   const toggleActive = async (emp) => {
