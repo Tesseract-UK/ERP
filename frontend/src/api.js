@@ -97,13 +97,75 @@ export function getOrgData() {
   return entry.promise
 }
 
+// ---------- stale-while-revalidate cache for page reads ----------
+//
+// Opening a page you have seen before paints its last data at once, then
+// refreshes it in the background. Memory only (gone on reload or sign-out),
+// and emptied by every write, so after you change something no page ever
+// shows the pre-change data.
+const SWR_FRESH_MS = 10 * 1000 // younger than this: don't even refetch
+const SWR_MAX_ENTRIES = 60
+const swrCache = new Map() // path -> { at, data }
+const swrInFlight = new Map() // path -> promise (dedupes hover-prefetch + mount)
+let swrGeneration = 0 // bumped on every write; stale responses are discarded
+
+function clearReadCaches() {
+  orgDataCache = null
+  swrCache.clear()
+  swrInFlight.clear()
+  swrGeneration += 1
+}
+
+function fetchIntoCache(path) {
+  const pending = swrInFlight.get(path)
+  if (pending) return pending
+  const generation = swrGeneration
+  const promise = request(path)
+    .then((data) => {
+      // A write landed while this read was in flight: its data may predate
+      // the write, so hand it to the caller but don't keep it.
+      if (generation === swrGeneration) {
+        swrCache.delete(path)
+        swrCache.set(path, { at: Date.now(), data })
+        if (swrCache.size > SWR_MAX_ENTRIES) swrCache.delete(swrCache.keys().next().value)
+      }
+      return data
+    })
+    .finally(() => {
+      if (swrInFlight.get(path) === promise) swrInFlight.delete(path)
+    })
+  swrInFlight.set(path, promise)
+  return promise
+}
+
+// Calls onData with the cached value right away (if any), then with fresh
+// data. Resolves to the fresh data; rejects like api.get on failure.
+function swr(path, onData) {
+  const hit = swrCache.get(path)
+  if (hit) {
+    onData(hit.data)
+    if (Date.now() - hit.at < SWR_FRESH_MS) return Promise.resolve(hit.data)
+  }
+  return fetchIntoCache(path).then((data) => {
+    if (data !== hit?.data) onData(data)
+    return data
+  })
+}
+
+// Warm the cache (e.g. on menu hover) so the page opens with data in hand.
+function prefetch(path) {
+  const hit = swrCache.get(path)
+  if (hit && Date.now() - hit.at < SWR_FRESH_MS) return
+  fetchIntoCache(path).catch(() => {})
+}
+
 async function request(path, { method = 'GET', body, formData } = {}, hasRetried = false) {
   if (!BASE) {
     throw new Error('HRMS API URL is not configured for this deployment.')
   }
 
   const isWrite = method !== 'GET'
-  if (isWrite) orgDataCache = null
+  if (isWrite) clearReadCaches()
 
   const headers = {}
 
@@ -122,7 +184,7 @@ async function request(path, { method = 'GET', body, formData } = {}, hasRetried
     ),
   })
   // A read that overlapped this write may have cached the old values.
-  if (isWrite) orgDataCache = null
+  if (isWrite) clearReadCaches()
 
   if (response.status === 401) {
     const endpoint = path.split('?')[0]
@@ -136,6 +198,7 @@ async function request(path, { method = 'GET', body, formData } = {}, hasRetried
     }
 
     if (!isPublicAuthEndpoint) {
+      clearReadCaches() // never show one user's cached data to the next
       onUnauthorized()
     }
 
@@ -187,6 +250,8 @@ async function request(path, { method = 'GET', body, formData } = {}, hasRetried
 
 export const api = {
   get: (path) => request(path),
+  swr,
+  prefetch,
 
   // Current user, or null when signed out. One round trip: the server renews
   // an expired access cookie from the refresh cookie itself.

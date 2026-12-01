@@ -87,7 +87,7 @@ export default function Regularization() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
-    api.get('/regularization').then(setRows).catch((e) => toast(e.message, 'error'))
+    api.swr('/regularization', setRows).catch((e) => toast(e.message, 'error'))
   }, [toast])
   useEffect(load, [load])
 

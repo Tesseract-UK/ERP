@@ -110,15 +110,18 @@ export default function Team() {
   const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
-    api.get('/team/members').then(setMembers).catch(() => {})
+    api.swr('/team/members', setMembers).catch(() => {})
     getOrgData().then(setOrgData).catch(() => {})
   }, [])
 
   useEffect(() => {
+    let current = true
     setData(null)
     const params = new URLSearchParams({ page, page_size: 25 })
     Object.entries(filters).forEach(([k, v]) => v && params.append(k, v))
-    api.get(`/team/attendance?${params}`).then(setData).catch((e) => toast(e.message, 'error'))
+    api.swr(`/team/attendance?${params}`, (d) => current && setData(d))
+      .catch((e) => current && toast(e.message, 'error'))
+    return () => { current = false }
   }, [filters, page, toast, reloadToken])
 
   const setF = (k, v) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1) }

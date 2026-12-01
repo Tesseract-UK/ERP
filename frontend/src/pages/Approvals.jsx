@@ -21,10 +21,10 @@ export default function Approvals() {
   const [openItem, setOpenItem] = useState(null)
 
   const load = useCallback(() => {
-    api.get('/approvals/pending').then(setItems).catch((e) => toast(e.message, 'error'))
+    api.swr('/approvals/pending', setItems).catch((e) => toast(e.message, 'error'))
   }, [toast])
   const loadHistory = useCallback(() => {
-    api.get('/approvals/team-history').then(setHistory).catch((e) => toast(e.message, 'error'))
+    api.swr('/approvals/team-history', setHistory).catch((e) => toast(e.message, 'error'))
   }, [toast])
   useEffect(load, [load])
   useEffect(() => { if (view === 'history' && history === null) loadHistory() }, [view, history, loadHistory])

@@ -23,11 +23,18 @@ export default function Leaves() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
-    Promise.all([api.get('/leaves'), api.get('/wfh')])
-      .then(([leaves, wfh]) => setRows([...leaves, ...wfh]
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))))
+    // Both lists paint from cache at once, then refresh; merge once both are in.
+    const parts = {}
+    const merge = (key) => (value) => {
+      parts[key] = value
+      if (parts.leaves && parts.wfh) {
+        setRows([...parts.leaves, ...parts.wfh]
+          .sort((a, b) => b.created_at.localeCompare(a.created_at)))
+      }
+    }
+    Promise.all([api.swr('/leaves', merge('leaves')), api.swr('/wfh', merge('wfh'))])
       .catch((e) => toast(e.message, 'error'))
-    api.get('/leaves/balance').then(setBalances).catch(() => {})
+    api.swr('/leaves/balance', setBalances).catch(() => {})
   }, [toast])
   useEffect(load, [load])
 

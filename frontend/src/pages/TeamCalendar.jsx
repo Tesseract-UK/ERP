@@ -21,10 +21,12 @@ export default function TeamCalendar() {
   }, [toast])
 
   useEffect(() => {
-    if (!selected) return
+    if (!selected) return undefined
+    let current = true
     setData(null)
-    api.get(`/team/calendar/${selected}?year=${ym.year}&month=${ym.month}`)
-      .then(setData).catch((e) => toast(e.message, 'error'))
+    api.swr(`/team/calendar/${selected}?year=${ym.year}&month=${ym.month}`, (d) => current && setData(d))
+      .catch((e) => current && toast(e.message, 'error'))
+    return () => { current = false }
   }, [selected, ym, toast])
 
   if (members === null) return <Spinner />

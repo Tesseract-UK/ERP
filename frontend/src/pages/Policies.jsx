@@ -191,7 +191,7 @@ export default function Policies() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    api.get('/hr/policies').then(setPolicies).catch((e) => toast(e.message, 'error'))
+    api.swr('/hr/policies', setPolicies).catch((e) => toast(e.message, 'error'))
   }, [toast])
 
   const savePolicies = async () => {

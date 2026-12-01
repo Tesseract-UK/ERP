@@ -14,10 +14,11 @@
 
 - [x] Backend of the 2026-11-30 performance pass deployed (Render auto-deploys on push).
 - [ ] Frontend of the performance pass: deploy to Vercel (needs login to the tesseract5 account).
-- [ ] Owner decision: stop Render free-tier sleep (paid instance, or uptime ping on /health every 10 min) — biggest remaining "slow first load".
+- [ ] Render sleep: keep-api-warm.yml GitHub cron added 2026-12-01 (active once pushed). Paid instance is the reliable fix.
 - [ ] Owner decision: serve API at api.tesseractuk.in (same site as frontend) to avoid third-party-cookie
       blocking in Safari. Needs DNS + Render custom domain + relaxing the COOKIE_SAMESITE=none check in config.py.
-- [ ] Click-through of the lazy-loaded pages in a real browser after deploy.
+- [ ] Click-through of the lazy-loaded pages in a real browser after deploy (also: page revisit is instant, hover preloads, nothing stale after approve/apply).
+- [ ] Commit + push the 2026-12-01 speed pass (uncommitted), then deploy frontend.
 
 ## Done (2026-11-10)
 - Manager-gated onboarding, manager-only approvals + admin override, conversations with

@@ -14,7 +14,7 @@ export default function Announcements() {
   const [toDelete, setToDelete] = useState(null)
 
   const load = useCallback(() => {
-    api.get('/admin/announcements').then(setRows).catch((e) => toast(e.message, 'error'))
+    api.swr('/admin/announcements', setRows).catch((e) => toast(e.message, 'error'))
   }, [toast])
   useEffect(load, [load])
 

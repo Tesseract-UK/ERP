@@ -162,7 +162,7 @@ export function ConversationList({ scope = 'mine', onOpen, compact }) {
   const [filter, setFilter] = useState('')
 
   const load = useCallback(() => {
-    api.get(`/conversations?scope=${scope}`).then(setItems).catch((e) => toast(e.message, 'error'))
+    api.swr(`/conversations?scope=${scope}`, setItems).catch((e) => toast(e.message, 'error'))
   }, [scope, toast])
   useEffect(load, [load])
 

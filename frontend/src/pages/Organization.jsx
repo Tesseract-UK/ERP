@@ -67,7 +67,7 @@ export default function Organization() {
 
   const load = useCallback(() => {
     getOrgData().then(setData).catch((e) => toast(e.message, 'error'))
-    api.get('/admin/settings').then(setSettings).catch(() => {})
+    api.swr('/admin/settings', setSettings).catch(() => {})
   }, [toast])
   useEffect(load, [load])
 

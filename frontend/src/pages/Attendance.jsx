@@ -23,15 +23,16 @@ export default function Attendance() {
   const { user } = useAuth()
 
   useEffect(() => {
+    let current = true
     setData(null)
-    api.get(`/attendance/calendar?year=${ym.year}&month=${ym.month}`)
-      .then(setData)
-      .catch((e) => toast(e.message, 'error'))
+    api.swr(`/attendance/calendar?year=${ym.year}&month=${ym.month}`, (d) => current && setData(d))
+      .catch((e) => current && toast(e.message, 'error'))
+    return () => { current = false }
   }, [ym, toast])
 
   const loadRequests = useCallback(() => {
-    api.get('/leaves').then(setLeaveRows).catch(() => {})
-    api.get('/wfh').then(setWfhRows).catch(() => {})
+    api.swr('/leaves', setLeaveRows).catch(() => {})
+    api.swr('/wfh', setWfhRows).catch(() => {})
   }, [])
   useEffect(loadRequests, [loadRequests])
 

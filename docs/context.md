@@ -82,3 +82,26 @@ before any push). Browser automation unavailable, so UI was build-checked but no
   marker — Cloudflare in front of Render compresses on its own. Frontend not deployed: local Vercel CLI
   is logged into vaishnavitesseractuk-milk (unrelated account); needs `vercel login` to the account with
   team tesseract5, then `vercel link --project frontend --scope tesseract5 && vercel --prod`.
+
+## 2026-12-01 — Second speed pass ("as fast as Instagram")
+- Swept every GET endpoint × 4 roles at 3 vs 12 extra employees, counting SQL statements: no endpoint's
+  query count grows with data (max 14, the HR dashboard). Backend queries are not the bottleneck any more;
+  what's left is network waits (Render sleep, sequential requests) and refetching on every page visit.
+- Frontend: stale-while-revalidate read cache in api.js (`api.swr`, `api.prefetch`). Memory only,
+  10 s "fresh" window, max 60 entries, emptied on every write and on session end; reads that overlap a
+  write are not cached. Pages painting from it: Dashboard, Attendance, Leaves, Regularization, Approvals,
+  Announcements, Policies, Organization settings, Team, Team calendar, Audit logs, conversation list,
+  leave balance. Month/filter-driven loads also got a "current" guard (fixed an old race where a slow
+  older response overwrote a newer one).
+- Sidebar: hover/focus/touch on a link preloads that page's code + first data (src/pageRegistry.js);
+  after first paint, idle time downloads the code of every page in the user's menu.
+- Delivery: /assets/* served `immutable` for a year (vercel.json); React/router split into a vendor
+  chunk that survives our deploys; `<link rel=preconnect>` to the API origin injected at build.
+- Backend: CORS preflight max_age 86400 (was Starlette's 600 s) — fewer OPTIONS round trips on writes.
+- Render sleep: added .github/workflows/keep-api-warm.yml (GitHub cron pings /health every 10 min).
+- Verified: 46 backend tests; read-cache behaviour driven through the real api.js with a fake server
+  (9 scenarios pass); every page module imports; production build OK. Not yet verified in a real browser.
+- Considered and skipped: firing /dashboard in parallel with /auth/me (when the access cookie has
+  expired it shows a wasted 401 in the network tab — the exact thing the user complained about);
+  ORJSON (FastAPI still runs jsonable_encoder first, small gain); dropping pool_pre_ping (1 ms
+  in-region, protects against pooler-dropped connections).

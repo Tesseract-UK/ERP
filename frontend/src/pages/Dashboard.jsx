@@ -189,7 +189,7 @@ export default function Dashboard() {
   const [nowMs, setNowMs] = useState(Date.now())
 
   const load = useCallback(() => {
-    api.get('/dashboard').then(setData).catch((e) => setError(e.message))
+    api.swr('/dashboard', setData).catch((e) => setError(e.message))
   }, [])
   useEffect(load, [load])
 

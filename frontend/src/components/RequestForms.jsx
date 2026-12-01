@@ -35,7 +35,7 @@ export function ApplyRequestForm({ initialType = 'leave', initialStart = '', ini
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const search = useCallback(searchPeople, [])
 
-  useEffect(() => { api.get('/leaves/balance').then(setBalances).catch(() => {}) }, [])
+  useEffect(() => { api.swr('/leaves/balance', setBalances).catch(() => {}) }, [])
 
   const submitLeave = async () => {
     await api.post('/leaves', { ...form, mentioned_user_ids: mentionedIds })

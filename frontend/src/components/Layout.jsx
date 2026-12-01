@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../api'
+import { prefetchPage, prefetchPageCode } from '../pageRegistry'
 import { useAuth } from '../AuthContext'
 import { ConversationList, ConversationModal } from './Conversation'
 import { fmtDateTime, initials, Modal, Spinner, titleCase, useToast } from './ui'
@@ -173,6 +174,11 @@ export default function Layout() {
 
   useEffect(() => setMenuOpen(false), [location.pathname])
 
+  const links = NAV.filter((s) => visibleFor(s, user.role))
+    .flatMap((s) => s.items.filter((i) => visibleFor(i, user.role)))
+  // After first paint, fetch the code of every page in this user's menu.
+  useEffect(() => { prefetchPageCode(links.map((i) => i.to)) }, [user.role]) // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div className="shell">
       {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} />}
@@ -183,7 +189,10 @@ export default function Layout() {
             <div key={s.section}>
               <div className="nav-section">{s.section}</div>
               {s.items.filter((i) => visibleFor(i, user.role)).map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.to === '/'}>
+                <NavLink key={i.to} to={i.to} end={i.to === '/'}
+                  onMouseEnter={() => prefetchPage(i.to, user.role)}
+                  onFocus={() => prefetchPage(i.to, user.role)}
+                  onTouchStart={() => prefetchPage(i.to, user.role)}>
                   <span className="icon"><i.icon size={16} strokeWidth={1.8} /></span>{i.label}
                 </NavLink>
               ))}

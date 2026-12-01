@@ -367,3 +367,15 @@ def test_participant_backfill_runs_once(org):
         _backfill_conversation_participants()
     assert len(q) == 1
     assert org.db.query(RequestParticipant).count() == 0
+
+
+# ---------- 2026-12: browsers cache the CORS preflight for a day ----------
+
+def test_cors_preflight_is_cached_by_browsers():
+    r = TestClient(app).options("/leaves", headers={
+        "Origin": "http://localhost:5173",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+    })
+    assert r.status_code == 200
+    assert r.headers["access-control-max-age"] == "86400"

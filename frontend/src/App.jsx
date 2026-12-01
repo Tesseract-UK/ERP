@@ -8,6 +8,7 @@ import Login from './pages/Login'
 import AdminLogin from './pages/AdminLogin'
 import Signup from './pages/Signup'
 import Dashboard from './pages/Dashboard'
+import { pageLoaders } from './pageRegistry'
 
 // Sign-in screens and the dashboard ship in the main bundle (first paint).
 // Every other page downloads when first opened.
@@ -33,22 +34,22 @@ const lazyPage = (load) => lazy(() => load().then(
   },
 ))
 
-const Attendance = lazyPage(() => import('./pages/Attendance'))
-const Leaves = lazyPage(() => import('./pages/Leaves'))
-const Conversations = lazyPage(() => import('./pages/Conversations'))
-const Regularization = lazyPage(() => import('./pages/Regularization'))
-const Profile = lazyPage(() => import('./pages/Profile'))
-const Approvals = lazyPage(() => import('./pages/Approvals'))
-const Requests = lazyPage(() => import('./pages/Requests'))
-const Team = lazyPage(() => import('./pages/Team'))
-const TeamCalendar = lazyPage(() => import('./pages/TeamCalendar'))
-const Employees = lazyPage(() => import('./pages/Employees'))
-const EmployeeDetail = lazyPage(() => import('./pages/EmployeeDetail'))
-const Policies = lazyPage(() => import('./pages/Policies'))
-const Reports = lazyPage(() => import('./pages/Reports'))
-const Announcements = lazyPage(() => import('./pages/Announcements'))
-const Organization = lazyPage(() => import('./pages/Organization'))
-const AuditLogs = lazyPage(() => import('./pages/AuditLogs'))
+const Attendance = lazyPage(pageLoaders.attendance)
+const Leaves = lazyPage(pageLoaders.leaves)
+const Conversations = lazyPage(pageLoaders.conversations)
+const Regularization = lazyPage(pageLoaders.regularization)
+const Profile = lazyPage(pageLoaders.profile)
+const Approvals = lazyPage(pageLoaders.approvals)
+const Requests = lazyPage(pageLoaders.requests)
+const Team = lazyPage(pageLoaders.team)
+const TeamCalendar = lazyPage(pageLoaders.teamCalendar)
+const Employees = lazyPage(pageLoaders.employees)
+const EmployeeDetail = lazyPage(pageLoaders.employeeDetail)
+const Policies = lazyPage(pageLoaders.policies)
+const Reports = lazyPage(pageLoaders.reports)
+const Announcements = lazyPage(pageLoaders.announcements)
+const Organization = lazyPage(pageLoaders.organization)
+const AuditLogs = lazyPage(pageLoaders.auditLogs)
 
 // Login required; admin always passes role checks unless `noAdmin` is set
 // (Admins have no attendance and never raise leave/WFH/regularization).

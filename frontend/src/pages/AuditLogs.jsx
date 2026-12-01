@@ -25,7 +25,10 @@ export default function AuditLogs() {
     if (action) p.append('action', action)
     if (dateFrom) p.append('date_from', dateFrom)
     if (dateTo) p.append('date_to', dateTo)
-    api.get(`/admin/audit-logs?${p}`).then(setData).catch((e) => toast(e.message, 'error'))
+    let current = true
+    api.swr(`/admin/audit-logs?${p}`, (d) => current && setData(d))
+      .catch((e) => current && toast(e.message, 'error'))
+    return () => { current = false }
   }, [module, actor, action, dateFrom, dateTo, page, toast])
 
   return (

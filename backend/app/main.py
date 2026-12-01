@@ -44,6 +44,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Browsers re-ask permission (an extra OPTIONS round trip) before every
+    # JSON write once this expires. Starlette's default is 10 minutes; a day
+    # is the most Firefox honours (Chrome caps it at 2 hours).
+    max_age=86400,
 )
 
 

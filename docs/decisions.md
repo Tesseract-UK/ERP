@@ -96,3 +96,12 @@ renews the session in-place from the refresh cookie, guarded client-side by the 
 one query. **Alternatives considered:** lazy relationships (more round trips), short-lived JWT in JS
 memory (weaker than HttpOnly cookies).
 **Status:** active
+
+## D-013: Client read cache is stale-while-revalidate, memory only, cleared on any write (2026-12-01)
+- Chose: a small cache inside api.js instead of adding TanStack Query — same instant-revisit effect,
+  no new dependency, no migration of every page's state.
+- Safety rules: memory only (nothing on disk on a shared PC), emptied on every write in the tab and on
+  session end, reads overlapping a write are not kept. Data changed by *other* users can show for up to
+  one background refresh (well under a second on a warm server).
+- Revisit if pages start needing cross-page mutations, optimistic updates or pagination caching: then
+  TanStack Query is the better tool.
