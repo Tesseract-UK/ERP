@@ -18,7 +18,8 @@
 - [ ] Owner decision: serve API at api.tesseractuk.in (same site as frontend) to avoid third-party-cookie
       blocking in Safari. Needs DNS + Render custom domain + relaxing the COOKIE_SAMESITE=none check in config.py.
 - [ ] Click-through of the lazy-loaded pages in a real browser after deploy (also: page revisit is instant, hover preloads, nothing stale after approve/apply).
-- [ ] Commit + push the 2026-12-01 speed pass (uncommitted), then deploy frontend.
+- [x] 2026-12-01 speed pass pushed (b361576), backend live, keep-warm active.
+- [ ] Deploy frontend (both speed passes) — needs `vercel login` to the tesseract5 account.
 
 ## Done (2026-11-10)
 - Manager-gated onboarding, manager-only approvals + admin override, conversations with

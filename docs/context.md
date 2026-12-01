@@ -105,3 +105,15 @@ before any push). Browser automation unavailable, so UI was build-checked but no
   expired it shows a wasted 401 in the network tab — the exact thing the user complained about);
   ORJSON (FastAPI still runs jsonable_encoder first, small gain); dropping pool_pre_ping (1 ms
   in-region, protects against pooler-dropped connections).
+
+## 2026-12-01 — Speed pass 2 retested and deployed (backend)
+- Retest: 46/46 backend tests on SQLite and on Postgres 16; 9/9 read-cache checks; all 16 lazy pages
+  import; production build OK; end-to-end on a real local server (Postgres) × 4 roles: page open after
+  idle = 1 request with no 401, hover-preload reads all 200, Dashboard opens with 0 requests after
+  hover, a save forces a refetch, preflight max-age 86400, no server errors in the log.
+- Harness note: the first e2e run reused one role's cached dashboard for the next role because the
+  script switched users without signing out; the app itself always reloads on sign-out and clears on
+  every login POST. Fixed the script, reran: pass.
+- Pushed b361576 (render.yaml + alembic.ini still left out). Render live ~1.5 min later (preflight
+  max-age 600 → 86400). keep-api-warm workflow active; manual run succeeded.
+- Frontend still NOT deployed: Vercel CLI still logged into vaishnavitesseractuk-milk.
