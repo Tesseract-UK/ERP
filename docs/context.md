@@ -139,3 +139,9 @@ before any push). Browser automation unavailable, so UI was build-checked but no
 - Still true: real users are on hrms.tesseractuk.in → tesseract-hrms-api (old builds). To make this
   deploy the one users get: point hrms.tesseractuk.in at tesseract5/frontend (or add payroll DNS) and
   set erp-gksp CORS_ORIGINS/FRONTEND_URL to that domain.
+
+## 2026-12-01 — Architecture review: the API and the database are in different regions
+- See brainstorm.md (same date) for measurements. Headline: ~230 ms per DB round trip in production;
+  requests make 4-17 round trips including 3 per-request overhead (pre_ping, BEGIN, ROLLBACK).
+- Not changed in code yet; waiting on owner to confirm Render service regions and to choose the
+  single production setup.
