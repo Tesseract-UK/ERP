@@ -117,3 +117,15 @@ before any push). Browser automation unavailable, so UI was build-checked but no
 - Pushed b361576 (render.yaml + alembic.ini still left out). Render live ~1.5 min later (preflight
   max-age 600 → 86400). keep-api-warm workflow active; manual run succeeded.
 - Frontend still NOT deployed: Vercel CLI still logged into vaishnavitesseractuk-milk.
+
+## 2026-12-01 — Frontend deploy stopped: production is not where we thought
+- Vercel CLI now logged in as an account with team tesseract5. But tesseract5/frontend has NO custom
+  domain and its last production deploy was ~110 days ago; payroll.tesseractuk.in no longer resolves.
+- The real live site is https://hrms.tesseractuk.in (old build, ~5 days, bundle index-DeLIQlhy.js),
+  served by a Vercel project NOT under tesseract5, and its bundle calls
+  https://tesseract-hrms-api.onrender.com — a different Render service from erp-gksp.
+- tesseract-hrms-api is still on the pre-performance build (sends WWW-Authenticate, preflight max-age
+  600) and allows origin hrms.tesseractuk.in. erp-gksp (where our pushes auto-deploy) allows only
+  payroll.tesseractuk.in, so no live user reaches it. keep-api-warm.yml pings erp-gksp (wrong target).
+- Net: neither speed pass is live for real users. Stopped; owner must say which Vercel project and
+  Render service are production (and on which account) before deploying.
