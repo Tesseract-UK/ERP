@@ -129,3 +129,13 @@ before any push). Browser automation unavailable, so UI was build-checked but no
   payroll.tesseractuk.in, so no live user reaches it. keep-api-warm.yml pings erp-gksp (wrong target).
 - Net: neither speed pass is live for real users. Stopped; owner must say which Vercel project and
   Render service are production (and on which account) before deploying.
+
+## 2026-12-01 — Frontend deployed to tesseract5/frontend (owner approved)
+- `vercel --prod` → https://frontend-36qsrepjb-tesseract5.vercel.app, aliased to payroll.tesseractuk.in
+  (domain is attached to the project but has no DNS record, so it doesn't resolve).
+- Verified via `vercel curl` (deployment protection is on; the CLI generated a protection-bypass token
+  for the project to do this): new bundle index-BdBz4geI.js + vendor chunk, preconnect to
+  erp-gksp.onrender.com, /assets served `public, max-age=31536000, immutable`, API = erp-gksp.
+- Still true: real users are on hrms.tesseractuk.in → tesseract-hrms-api (old builds). To make this
+  deploy the one users get: point hrms.tesseractuk.in at tesseract5/frontend (or add payroll DNS) and
+  set erp-gksp CORS_ORIGINS/FRONTEND_URL to that domain.

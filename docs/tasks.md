@@ -19,7 +19,8 @@
       blocking in Safari. Needs DNS + Render custom domain + relaxing the COOKIE_SAMESITE=none check in config.py.
 - [ ] Click-through of the lazy-loaded pages in a real browser after deploy (also: page revisit is instant, hover preloads, nothing stale after approve/apply).
 - [x] 2026-12-01 speed pass pushed (b361576), backend live, keep-warm active.
-- [ ] Deploy frontend (both speed passes) — needs `vercel login` to the tesseract5 account.
+- [x] Frontend deployed to tesseract5/frontend 2026-12-01 (not the domain users use — see context.md).
+- [ ] Decide production: hrms.tesseractuk.in → tesseract5/frontend + erp-gksp (CORS_ORIGINS, FRONTEND_URL, Google redirect), or deploy to the existing hrms project + tesseract-hrms-api.
 
 ## Done (2026-11-10)
 - Manager-gated onboarding, manager-only approvals + admin override, conversations with
